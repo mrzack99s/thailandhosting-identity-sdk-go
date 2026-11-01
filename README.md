@@ -37,7 +37,9 @@ effect within seconds and removing one does too, even for tokens already issued.
 client, err := queueservice.New(queueservice.Config{Region: "th-bkk-1", TokenSource: cred.TokenSource("")})
 ```
 
-**Database and Cache.** Their protocols take a password, so the account gets a
+**Database and Cache.** In a Container or Function, click Connect in the Console
+and use the URL it adds to the environment: there is no password to handle, and
+this call refuses a workload's token. From outside the platform, the account gets a
 login of its own:
 
 ```go
@@ -48,6 +50,25 @@ db, err := sql.Open("pgx", login.Private.URL)
 A login lasts hours. Ask again near `login.ExpiresAt`, or when a new connection
 is refused. Open connections keep working. Use `login.Public` from outside the
 Project's network, when the database's public address is on.
+
+**Vault.** Give the account a role on the vault, then read secrets and use keys:
+
+```go
+vault := cred.Vault("app-production")
+
+secret, err := vault.GetSecret(ctx, "db-password") // newest usable version
+fmt.Println(secret.Value, secret.Version)
+
+ciphertext, err := vault.Encrypt(ctx, "customer-data", []byte("hello"), nil)
+plaintext, err := vault.Decrypt(ctx, "customer-data", ciphertext, nil)
+
+sig, err := vault.Sign(ctx, "invoice-signer", document)
+ok, err := vault.Verify(ctx, "invoice-signer", document, sig)
+
+// More than 64 KiB, or many items: encrypt with a data key yourself and keep
+// its Ciphertext beside the data.
+dk, err := vault.GenerateDataKey(ctx, "customer-data", 0, nil)
+```
 
 **Another Container or Function.** Grant the `Invoke` role, then call it with a
 token made for its address:
